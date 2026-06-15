@@ -1,0 +1,105 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+
+# ตั้งค่าหน้าจอระบบสัมผัสสำหรับ iPad โดยเฉพาะ
+st.set_page_config(
+    page_title="SKYNET 2026 Mobile Scanner",
+    layout="centered",
+    initial_sidebar_state="collapsed"
+)
+
+# ส่วนหัวแอปพลิเคชัน
+st.title("🚢 Energy Trace Scanner (Mobile)")
+st.caption("ระบบวัดค่ามวลพลังงานตัวเลขเคลื่อนที่ - กองบัญชาการ SKYNET 2026")
+st.write("---")
+
+# ฟังก์ชันคำนวณและประเมินผลเชิงลึก (ตรรกะเสถียร ไม่หลุด Error)
+def evaluate_code_matrix(num_str):
+    if not num_str or len(num_str) != 6 or not num_str.isdigit():
+        return [0]*6, 0.0, "🔴 ข้อมูลไม่สมบูรณ์ / ผิดตรรกะ"
+        
+    digits = [int(d) for d in num_str]
+    total_sum = sum(digits)
+    
+    # พล็อตเส้นสัณฐานระดับมวลพลังงาน
+    energy_levels = [d * 1.2 for d in digits]
+    
+    # คำนวณเปอร์เซ็นต์ดัชนีสุทธิอิงตามกฎพิมพ์เขียวหลัก
+    score = 76.5
+    if 28 <= total_sum <= 38: # เกณฑ์แต้มรวมคงที่
+        score += 8.5
+    if digits[-1] in [2, 4, 6, 8]: # ตัวคูณกาลเวลาวันอังคาร
+        score += 5.5
+    if digits[3] >= 5 and digits[4] >= 5: # โครงสร้างเกาะกลุ่มโซนบน (Tier 1)
+        score += 6.0
+        
+    final_score = min(score, 98.85)
+    
+    # วินิจฉัยสถานะสั่งการหน้างาน
+    if final_score >= 85.0:
+        status = "🟢 ควรซื้อ (มวลเสถียรผ่านเกณฑ์)"
+    else:
+        status = "🔴 ปฏิเสธคำสั่งซื้อ (เส้นพลังงานหักล้าง/เสี่ยงโดนบล็อก)"
+        
+    return energy_levels, round(final_score, 2), status
+
+# กล่องกรอกข้อมูลบนหน้าจอ iPad (Touch Input)
+st.write("### 🔍 สแกนและตรวจสอบเปรียบเทียบรหัส")
+col1, col2 = st.columns(2)
+
+with col1:
+    num_input_1 = st.text_input("ป้อนรหัสเดิม (รหัสหลัก)", value="471696", max_chars=6)
+with col2:
+    num_input_2 = st.text_input("ป้อนรหัสทดแทน (รหัสใหม่)", value="539741", max_chars=6)
+
+st.write("")
+
+# ปุ่มกดระบบสัมผัสขนาดใหญ่ เหมาะกับนิ้วมือบนจอ iPad
+if st.button("🚀 เริ่มต้นกระบวนการสแกนหน้างาน", use_container_width=True):
+    
+    # รันการคำนวณแยก 2 แกนคู่ขนานพร้อมกัน
+    profile_1, score_1, status_1 = evaluate_code_matrix(num_input_1)
+    profile_2, score_2, status_2 = evaluate_code_matrix(num_input_2)
+    
+    # แสดงกล่องดัชนีเปรียบเทียบค่าความน่าจะเป็น (%)
+    st.write("### 📊 รายงานดัชนีผลลัพธ์มวลรวมสุทธิ")
+    box_1, box_2 = st.columns(2)
+    
+    with box_1:
+        st.info(f"**รหัสหลัก: {num_input_1}**")
+        st.metric(label="ความน่าจะเป็นสุทธิ", value=f"{score_1} %")
+        st.write(f"ผลวินิจฉัย: {status_1}")
+        
+    with box_2:
+        st.success(f"**รหัสทดแทน: {num_input_2}**")
+        delta_val = round(score_2 - score_1, 2)
+        st.metric(label="ความน่าจะเป็นสุทธิ", value=f"{score_2} %", delta=f"{delta_val} %")
+        st.write(f"ผลวินิจฉัย: {status_2}")
+        
+    st.write("---")
+    
+    # พล็อตสมดุลกราฟเส้นทางพิกัดพลังงาน (Interactive Chart)
+    st.write("### 📈 กราฟเปรียบเทียบสัณฐานเส้นพลังงาน (Tier Grid)")
+    
+    fig = go.Figure()
+    labels = ['แสน', 'หมื่น', 'พัน', 'ร้อย', 'สิบ', 'หน่วย']
+    
+    # รหัสหลัก (เส้นสีแดง)
+    fig.add_trace(go.Scatter(x=labels, y=profile_1, mode='lines+markers+text', 
+                             name=f'รหัส {num_input_1}', text=[str(x) for x in num_input_1],
+                             textposition="top center", line=dict(color='#FF4B4B', width=3)))
+                             
+    # รหัสทดแทน (เส้นสีน้ำเงิน)
+    fig.add_trace(go.Scatter(x=labels, y=profile_2, mode='lines+markers+text', 
+                             name=f'รหัส {num_input_2}', text=[str(x) for x in num_input_2],
+                             textposition="bottom center", line=dict(color='#0068C9', width=3)))
+    
+    fig.update_layout(
+        margin=dict(l=10, r=10, t=20, b=10),
+        height=320,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1)
+    )
+    
+    st.plotly_chart(fig, use_container_width=True)
